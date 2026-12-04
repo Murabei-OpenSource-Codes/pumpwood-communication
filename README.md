@@ -212,6 +212,17 @@ correct name is not set.
 - **PUMPWOOD_COMMUNICATION__VERIFY_SSL:** Validate server certificates
   when ``TRUE``. Default ``TRUE``.
 
+### Chunked list and pivot
+
+- **PUMPWOOD_COMMUNICATION__LIST_CHUNK_SIZE:** Rows per ``list`` call in
+  ``list_by_chunks`` when ``chunk_size`` is omitted. Legacy typo
+  ``PUMPWOOD_COMUNICATION__LIST_CHUNK_SIZE`` is supported. Default
+  ``1000``.
+- **PUMPWOOD_COMMUNICATION__PIVOT_CHUNK_SIZE:** Rows per ``pivot`` call
+  in ``pivot_by_chunks`` when ``chunk_size`` is omitted. Legacy typo
+  ``PUMPWOOD_COMUNICATION__PIVOT_CHUNK_SIZE`` is supported. Default
+  ``100000``.
+
 ### Cache
 
 - **PUMPWOOD_COMMUNICATION__CACHE_ENABLE:** Enable disk cache. Default
@@ -284,8 +295,9 @@ large result sets.
 
 Use `list_by_chunks` to walk large tables without loading everything at
 once. It calls `list` repeatedly with `order_by=['id']`, a per-chunk
-`limit` (default chunk size ``10000``), and an ``id__gt`` cursor from
-the last row. Custom `order_by` is not supported. Optional ``limit``
+`limit` (default chunk size from ``LIST_CHUNK_SIZE``, default ``1000``),
+and an ``id__gt`` cursor from the last row. Custom `order_by` is not
+supported. Optional ``limit``
 caps the total rows returned. Set ``foreign_key_fields=True`` to embed
 related objects like on ``list``. When ``pk`` is a composite string,
 ``CompositePkBase64Converter.load`` supplies the ``id`` used for the
@@ -523,6 +535,21 @@ microservice.pivot(
 )
 ```
 
+Use ``pivot_by_chunks`` for large pivot result sets. Each chunk uses
+``order_by=['id']`` on the API and an ``id__gt`` cursor. Pass
+``order_by`` with ``'column'`` or ``'-column'`` to sort the merged
+``DataFrame`` after all chunks are loaded. ``limit`` and non-empty
+``order_by`` cannot be used together.
+
+```python
+df = microservice.pivot_by_chunks(
+    model_class="Company",
+    fields=["id", "name", "status"],
+    filter_dict={"status": "active"},
+    order_by=["name", "-id"],
+)
+```
+
 ## Disabling ETL triggers
 
 ``save``, ``delete``, and ``execute_action`` accept an optional
@@ -666,6 +693,7 @@ on `PumpWoodMicroService`:
 - search_options
 - fill_options
 - pivot
+- pivot_by_chunks
 - bulk_save
 - parallel_request_get
 - parallel_request_post

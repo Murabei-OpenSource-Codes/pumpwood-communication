@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [2.4.66] - 2026-12-04
+
+### Added
+- **`pivot_by_chunks`**: chunked ``pivot`` with ``id__gt`` cursor;
+  client-side ``order_by`` on the merged ``DataFrame`` (PumpWood
+  ``'col'`` / ``'-col'`` tokens); optional ``limit`` (not combinable with
+  non-empty ``order_by``).
+- **Chunk env defaults**: ``LIST_CHUNK_SIZE`` and ``PIVOT_CHUNK_SIZE`` in
+  ``config.py``, driven by ``PUMPWOOD_COMMUNICATION__LIST_CHUNK_SIZE`` and
+  ``PUMPWOOD_COMMUNICATION__PIVOT_CHUNK_SIZE``.
+
+### Changed
+- **`list_by_chunks`**: when ``chunk_size`` is omitted, uses
+  ``LIST_CHUNK_SIZE`` (default 1000) instead of a hard-coded 10000.
+
 ## [2.4.65] - 2026-11-18
 
 ### Added
