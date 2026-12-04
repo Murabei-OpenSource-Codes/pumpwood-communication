@@ -12,6 +12,7 @@ env/
 # IDE and local editor config
 .vscode/
 .cursor/
+.claude/
 .idea/
 *.swp
 *.swo
