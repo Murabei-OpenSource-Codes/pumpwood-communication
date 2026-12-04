@@ -6,6 +6,9 @@ from loguru import logger
 from abc import ABC
 from shapely import geometry
 from typing import List, Union
+
+# Local imports
+from pumpwood_communication.config import LIST_CHUNK_SIZE
 from pumpwood_communication.microservice_abc.base import (
     PumpWoodMicroServiceBase)
 from pumpwood_communication.serializers import CompositePkBase64Converter
@@ -224,7 +227,7 @@ class ABCSimpleListMicroservice(ABC, PumpWoodMicroServiceBase):
     def list_by_chunks(self, model_class: str, filter_dict: dict = None,
                        exclude_dict: dict = None, auth_header: dict = None,
                        fields: list = None, default_fields: bool = False,
-                       chunk_size: int = 10000, limit: int = None,
+                       chunk_size: int = None, limit: int = None,
                        base_filter_skip: list = None,
                        foreign_key_fields: bool = False,
                        as_dataframe: bool = False, **kwargs
@@ -277,6 +280,7 @@ class ABCSimpleListMicroservice(ABC, PumpWoodMicroServiceBase):
             PumpWoodException:
                 If a chunk request or response handling fails.
         """
+        chunk_size = chunk_size if chunk_size is not None else LIST_CHUNK_SIZE
         filter_dict = (
             {} if filter_dict is None else filter_dict)
         exclude_dict = (

@@ -81,6 +81,18 @@ PARALLEL_CHUNK_SIZE = int(_getenv(
 """Size of each chunk posted in parallel bulk save."""
 
 
+# Chuncked retrieval associated env. variables
+LIST_CHUNK_SIZE = int(_getenv(
+    "PUMPWOOD_COMMUNICATION__LIST_CHUNK_SIZE",
+    "PUMPWOOD_COMMUNICATION__LIST_CHUNK_SIZE", 1000))
+"""Size of each chunk retrieved in list_by_chunks."""
+
+PIVOT_CHUNK_SIZE = int(_getenv(
+    "PUMPWOOD_COMMUNICATION__PIVOT_CHUNK_SIZE",
+    "PUMPWOOD_COMUNICATION__PIVOT_CHUNK_SIZE", 100000))
+"""Size of each chunk retrieved in pivot_by_chunks."""
+
+
 # Microservice base associated env. variables
 DEFAULT_TIMEOUT = int(_getenv(
     "PUMPWOOD_COMMUNICATION__DEFAULT_TIMEOUT",
