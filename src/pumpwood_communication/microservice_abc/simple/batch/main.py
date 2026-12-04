@@ -6,7 +6,10 @@ from abc import ABC
 from loguru import logger
 from typing import List, Union, Dict, Any
 from multiprocessing import Pool
-from pumpwood_communication.config import PUMPWOOD_COMUNICATION__N_PARALLEL
+
+# Local imports
+from pumpwood_communication.config import (
+    PUMPWOOD_COMUNICATION__N_PARALLEL, PIVOT_CHUNK_SIZE)
 from pumpwood_communication.microservice_abc.base import (
     PumpWoodMicroServiceBase)
 from pumpwood_communication.exceptions import (
@@ -129,7 +132,7 @@ class ABCSimpleBatchMicroservice(ABC, PumpWoodMicroServiceBase):
               variables: List[str] = None, fields: List[str] = None,
               show_deleted: bool = False,
               add_pk_column: bool = False, auth_header: dict = None,
-              as_dataframe: bool = False
+              as_dataframe: bool = False, limit: int = None
               ) -> Union[List[dict], Dict[str, list], pd.DataFrame]:
         """Pivot object data acording to columns specified.
 
@@ -216,7 +219,8 @@ class ABCSimpleBatchMicroservice(ABC, PumpWoodMicroServiceBase):
             'columns': columns, 'format': format,
             'filter_dict': filter_dict, 'exclude_dict': exclude_dict,
             'order_by': order_by, "variables": fields,
-            "show_deleted": show_deleted, "add_pk_column": add_pk_column}
+            "show_deleted": show_deleted, "add_pk_column": add_pk_column,
+            "limit": limit}
         pivot_results = self.request_post(
             url=url_str, data=post_data, auth_header=auth_header)
 
@@ -246,6 +250,150 @@ class ABCSimpleBatchMicroservice(ABC, PumpWoodMicroServiceBase):
                 return pd_pivot_results
             else:
                 return pd_pivot_results.to_dict(format)
+
+    def _aux_order_pivot_results(self, order_by: List[str],
+                                 pivot_results: pd.DataFrame) -> pd.DataFrame:
+        """Sort a pivot DataFrame with PumpWood ``order_by`` conventions.
+
+        Chunked ``pivot`` calls always use ``order_by=['id']`` on the API.
+        Apply the caller's ``order_by`` on the concatenated result here
+        (for example ``['col1', '-col2']``).
+
+        Args:
+            order_by (List[str]):
+                Sort columns; a leading ``-`` means descending. ``None`` or
+                an empty list returns ``pivot_results`` unchanged.
+            pivot_results (pd.DataFrame):
+                Combined pivot data to sort.
+
+        Returns:
+            pd.DataFrame:
+                Sorted frame when ``order_by`` is non-empty.
+
+        Raises:
+            PumpWoodException:
+                If any sort column is missing from ``pivot_results``.
+        """
+        if order_by is None or len(order_by) == 0:
+            return pivot_results.reset_index(drop=True)
+
+        by_columns = []
+        ascending_flags = []
+        for column_spec in order_by:
+            if column_spec.startswith("-"):
+                by_columns.append(column_spec[1:])
+                ascending_flags.append(False)
+            else:
+                by_columns.append(column_spec)
+                ascending_flags.append(True)
+
+        missing = set(by_columns) - set(pivot_results.columns)
+        if missing:
+            msg = (
+                "order_by columns missing from pivot result: "
+                "{missing}".format(missing=sorted(missing)))
+            raise PumpWoodException(message=msg)
+
+        return pivot_results.sort_values(
+            by=by_columns, ascending=ascending_flags)\
+            .reset_index(drop=True)
+
+    def pivot_by_chunks(self, model_class: str,
+                        chunk_size: int = None,
+                        filter_dict: dict = None,
+                        exclude_dict: dict = None,
+                        fields: List[str] = None,
+                        order_by: List[str] = None,
+                        show_deleted: bool = False,
+                        auth_header: dict = None,
+                        limit: int = None,
+                        ) -> Union[List[dict], Dict[str, list], pd.DataFrame]:
+        """Pivot object data acording to columns specified."""
+        chunk_size = chunk_size if chunk_size is not None else PIVOT_CHUNK_SIZE
+
+        # Check if id is passed as filter id__gt, if so use it as min_id
+        # and them paginate over it
+        filter_dict = {} if filter_dict is None else filter_dict
+        min_id = filter_dict.get('id__gt', 0)
+        filter_dict['id__gt'] = min_id
+
+        # The order is applied after the results are fetched, so limit can not
+        # be set if order_by is set
+        if limit is not None and limit <= 0:
+            raise PumpWoodException(
+                message="Limit must be greater than 0, received {limit}",
+                payload={"limit": limit})
+        if limit is not None and order_by is not None and len(order_by) > 0:
+            raise PumpWoodException(
+                message="Limit can not be set if order_by is set",
+                payload={
+                    "limit": limit,
+                    "order_by": order_by})
+
+        # Fetch the first chunk
+        pivot_results = self.pivot(
+            model_class=model_class, columns=None, format='list',
+            filter_dict=filter_dict, exclude_dict=exclude_dict, fields=fields,
+            order_by=['id'], show_deleted=show_deleted,
+            auth_header=auth_header, add_pk_column=True, as_dataframe=True,
+            limit=chunk_size)
+
+        if len(pivot_results) == 0:
+            return self._aux_order_pivot_results(
+                order_by=order_by, pivot_results=pivot_results)
+
+        if limit is not None and len(pivot_results) >= limit:
+            all_data = self._aux_order_pivot_results(
+                order_by=order_by, pivot_results=pivot_results)
+            return all_data.head(limit)
+
+        if len(pivot_results) < chunk_size:
+            all_data = self._aux_order_pivot_results(
+                order_by=order_by, pivot_results=pivot_results)
+            if limit is not None:
+                return all_data.head(limit)
+            return all_data
+
+        pivot_results_list = [pivot_results]
+        n_total_rows = len(pivot_results)
+        min_id = int(pivot_results["id"].max())
+        filter_dict['id__gt'] = min_id
+        while True:
+            msg = (
+                "Fetching pivot chunk {chunk_number} of {chunk_size} rows. "
+                "Min id: {min_id}")
+            logger.info(
+                msg,
+                min_id=min_id,
+                chunk_number=len(pivot_results_list) + 1,
+                chunk_size=chunk_size)
+            pivot_results = self.pivot(
+                model_class=model_class, columns=None, filter_dict=filter_dict,
+                exclude_dict=exclude_dict, fields=fields, order_by=['id'],
+                show_deleted=show_deleted, auth_header=auth_header,
+                add_pk_column=True, as_dataframe=True, limit=chunk_size)
+            if len(pivot_results) == 0:
+                break
+
+            pivot_results_list.append(pivot_results)
+            min_id = int(pivot_results["id"].max())
+            filter_dict['id__gt'] = min_id
+            n_total_rows += len(pivot_results)
+
+            if len(pivot_results) < chunk_size:
+                break
+            if limit is not None and n_total_rows >= limit:
+                break
+
+        # Merge all results and sort them
+        combined_results = pd.concat(pivot_results_list)
+        all_data = self._aux_order_pivot_results(
+            order_by=order_by, pivot_results=combined_results)\
+            .reset_index(drop=True)
+        if limit is not None:
+            return all_data.head(limit)
+        else:
+            return all_data
 
     def _flat_list_by_chunks_helper(self, args):
         try:
@@ -401,10 +549,15 @@ class ABCSimpleBatchMicroservice(ABC, PumpWoodMicroServiceBase):
                     "end_date": end_date})
 
         pool_arguments = AuxFlatListByChunks.build_query_partitions(
-            model_class=model_class, time_partitions=month_sequence,
-            filter_dict=filter_dict, exclude_dict=exclude_dict, fields=fields,
-            time_column=time_column, show_deleted=show_deleted,
-            auth_header=auth_header, chunk_size=chunk_size)
+            model_class=model_class,
+            time_partitions=month_sequence,
+            filter_dict=filter_dict,
+            exclude_dict=exclude_dict,
+            fields=fields,
+            time_column=time_column,
+            show_deleted=show_deleted,
+            auth_header=auth_header,
+            chunk_size=chunk_size)
 
         # Perform parallel calls to backend each chucked by chunk_size
         print("## Starting parallel flat list: %s" % len(pool_arguments))
