@@ -33,7 +33,7 @@ class ABCSimpleBatchMicroservice(ABC, PumpWoodMicroServiceBase):
                   limit: int = None, as_dataframe: bool = False,
                   show_deleted: bool = False,
                   ) -> pd.DataFrame:
-        """Save a list of objects with one request.
+        """Run an aggregate query on the model and return grouped results.
 
         Avaiable aggregate functions:
             - **sum:** Sum.
@@ -172,6 +172,9 @@ class ABCSimpleBatchMicroservice(ABC, PumpWoodMicroServiceBase):
             auth_header (dict):
                 Auth header to substitute the microservice original
                 at the request (user impersonation).
+            limit (int):
+                Maximum number of rows returned by the pivot request.
+                Defaults to None (no limit).
             as_dataframe (bool):
                 If results should be returned as a dataframe.
 
@@ -307,8 +310,52 @@ class ABCSimpleBatchMicroservice(ABC, PumpWoodMicroServiceBase):
                         show_deleted: bool = False,
                         auth_header: dict = None,
                         limit: int = None,
-                        ) -> Union[List[dict], Dict[str, list], pd.DataFrame]:
-        """Pivot object data acording to columns specified."""
+                        ) -> pd.DataFrame:
+        """Fetch pivot rows in chunks using primary-key cursor pagination.
+
+        Repeatedly calls ``pivot`` with ``order_by=['id']``, ``format='list'``,
+        ``add_pk_column=True``, and ``as_dataframe=True``. After each chunk,
+        updates ``id__gt`` from the maximum ``id`` in the chunk. Caller
+        ``order_by`` (for example ``['col1', '-col2']``) is applied on the
+        merged result via ``_aux_order_pivot_results``, not on the API.
+        ``limit`` and non-empty ``order_by`` cannot be used together.
+
+        Args:
+            model_class (str):
+                Model class of the end-point.
+            chunk_size (int):
+                Maximum rows per ``pivot`` call. Defaults to
+                ``PIVOT_CHUNK_SIZE``.
+            filter_dict (dict):
+                Filter dictionary for the query. Defaults to ``{}``.
+                May include ``id__gt`` as the starting cursor.
+            exclude_dict (dict):
+                Exclude dictionary for the query. Defaults to ``{}``.
+            fields (List[str]):
+                Fields forwarded to ``pivot``.
+            order_by (List[str]):
+                Sort columns applied after all chunks are merged; a leading
+                ``-`` means descending. Defaults to no client-side sort.
+            show_deleted (bool):
+                Forwarded to ``pivot``. Defaults to False.
+            auth_header (dict):
+                Authentication header for user impersonation.
+            limit (int):
+                Maximum total rows across chunks. None for no cap. Must be
+                greater than 0 when set. Not allowed with non-empty
+                ``order_by``.
+
+        Returns:
+            pd.DataFrame:
+                Merged pivot results, optionally sorted and truncated to
+                ``limit``.
+
+        Raises:
+            PumpWoodException:
+                If ``limit`` is not positive, if ``limit`` and ``order_by``
+                are both set, if sort columns are missing from the result,
+                or if a chunk request fails.
+        """
         chunk_size = chunk_size if chunk_size is not None else PIVOT_CHUNK_SIZE
 
         # Check if id is passed as filter id__gt, if so use it as min_id
