@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [2.4.68] - 2026-12-13
+
+### Added
+- **`tests/test_batch_base_filter_skip`**: unit tests for
+  ``base_filter_skip`` on batch ``aggregate``/``pivot`` paths and
+  ``parallel_pivot``.
+
+### Changed
+- **`parallel_pivot`**: forward ``limit`` to ``pivot``.
+- **`LIST_CHUNK_SIZE`**: read only ``PUMPWOOD_COMMUNICATION__LIST_CHUNK_SIZE``
+  (no legacy typo fallback).
+
 ## [2.4.66] - 2026-12-04
 
 ### Added
