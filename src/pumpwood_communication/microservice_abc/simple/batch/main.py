@@ -32,7 +32,7 @@ class ABCSimpleBatchMicroservice(ABC, PumpWoodMicroServiceBase):
                   order_by: List[str] = None, auth_header: dict = None,
                   limit: int = None, as_dataframe: bool = False,
                   show_deleted: bool = False,
-                  ) -> pd.DataFrame:
+                  base_filter_skip: list[str] = None) -> pd.DataFrame:
         """Run an aggregate query on the model and return grouped results.
 
         Avaiable aggregate functions:
@@ -78,6 +78,8 @@ class ABCSimpleBatchMicroservice(ABC, PumpWoodMicroServiceBase):
                 If result should be returned as a dataframe. The columns
                 will be set to match the group_by and agg arguments, this
                 way empty dataframe with respect the columns.
+            base_filter_skip (list[str]):
+                Base query filters to skip (requires superuser).
 
         Returns:
             Return a DataFrame with aggregation results.
@@ -106,13 +108,17 @@ class ABCSimpleBatchMicroservice(ABC, PumpWoodMicroServiceBase):
             error_msg = "Argument `agg` must be dict."
             raise TypeError(error_msg)
 
+        base_filter_skip = self._resolve_base_filter_skip(
+            base_filter_skip)
+
         url_str = self._build_aggregate_url(model_class=model_class)
         data = {
             'agg': agg, 'group_by': group_by, 'filter_dict': filter_dict,
             'exclude_dict': exclude_dict, 'order_by': order_by,
             'limit': limit, 'show_deleted': show_deleted}
         return_data = self.request_post(
-            url=url_str, data=data, auth_header=auth_header)
+            url=url_str, data=data, auth_header=auth_header,
+            parameters={'base_filter_skip': base_filter_skip})
         if not as_dataframe:
             return return_data
         else:
@@ -132,7 +138,8 @@ class ABCSimpleBatchMicroservice(ABC, PumpWoodMicroServiceBase):
               variables: List[str] = None, fields: List[str] = None,
               show_deleted: bool = False,
               add_pk_column: bool = False, auth_header: dict = None,
-              as_dataframe: bool = False, limit: int = None
+              as_dataframe: bool = False, limit: int = None,
+              base_filter_skip: list[str] = None
               ) -> Union[List[dict], Dict[str, list], pd.DataFrame]:
         """Pivot object data acording to columns specified.
 
@@ -177,6 +184,8 @@ class ABCSimpleBatchMicroservice(ABC, PumpWoodMicroServiceBase):
                 Defaults to None (no limit).
             as_dataframe (bool):
                 If results should be returned as a dataframe.
+            base_filter_skip (list[str]):
+                Base query filters to skip (requires superuser).
 
         Returns:
             Return a list or a dictinary depending on the format set on
@@ -217,6 +226,9 @@ class ABCSimpleBatchMicroservice(ABC, PumpWoodMicroServiceBase):
         order_by = [] if order_by is None else order_by
         columns = [] if columns is None else columns
 
+        base_filter_skip = self._resolve_base_filter_skip(
+            base_filter_skip)
+
         url_str = self._build_pivot_url(model_class)
         post_data = {
             'columns': columns, 'format': format,
@@ -225,7 +237,8 @@ class ABCSimpleBatchMicroservice(ABC, PumpWoodMicroServiceBase):
             "show_deleted": show_deleted, "add_pk_column": add_pk_column,
             "limit": limit}
         pivot_results = self.request_post(
-            url=url_str, data=post_data, auth_header=auth_header)
+            url=url_str, data=post_data, auth_header=auth_header,
+            parameters={'base_filter_skip': base_filter_skip})
 
         if not add_pk_column:
             if as_dataframe:
@@ -310,6 +323,7 @@ class ABCSimpleBatchMicroservice(ABC, PumpWoodMicroServiceBase):
                         show_deleted: bool = False,
                         auth_header: dict = None,
                         limit: int = None,
+                        base_filter_skip: list[str] = None,
                         ) -> pd.DataFrame:
         """Fetch pivot rows in chunks using primary-key cursor pagination.
 
@@ -344,6 +358,8 @@ class ABCSimpleBatchMicroservice(ABC, PumpWoodMicroServiceBase):
                 Maximum total rows across chunks. None for no cap. Must be
                 greater than 0 when set. Not allowed with non-empty
                 ``order_by``.
+            base_filter_skip (list[str]):
+                Forwarded to each ``pivot`` chunk call.
 
         Returns:
             pd.DataFrame:
@@ -383,7 +399,7 @@ class ABCSimpleBatchMicroservice(ABC, PumpWoodMicroServiceBase):
             filter_dict=filter_dict, exclude_dict=exclude_dict, fields=fields,
             order_by=['id'], show_deleted=show_deleted,
             auth_header=auth_header, add_pk_column=True, as_dataframe=True,
-            limit=chunk_size)
+            limit=chunk_size, base_filter_skip=base_filter_skip)
 
         if len(pivot_results) == 0:
             return self._aux_order_pivot_results(
@@ -418,7 +434,8 @@ class ABCSimpleBatchMicroservice(ABC, PumpWoodMicroServiceBase):
                 model_class=model_class, columns=None, filter_dict=filter_dict,
                 exclude_dict=exclude_dict, fields=fields, order_by=['id'],
                 show_deleted=show_deleted, auth_header=auth_header,
-                add_pk_column=True, as_dataframe=True, limit=chunk_size)
+                add_pk_column=True, as_dataframe=True, limit=chunk_size,
+                base_filter_skip=base_filter_skip)
             if len(pivot_results) == 0:
                 break
 
@@ -452,6 +469,7 @@ class ABCSimpleBatchMicroservice(ABC, PumpWoodMicroServiceBase):
             show_deleted = args["show_deleted"]
             auth_header = args["auth_header"]
             chunk_size = args["chunk_size"]
+            base_filter_skip = args["base_filter_skip"]
 
             temp_filter_dict = copy.deepcopy(filter_dict)
             url_str = self._build_pivot_url(model_class)
@@ -472,7 +490,8 @@ class ABCSimpleBatchMicroservice(ABC, PumpWoodMicroServiceBase):
                     "limit": chunk_size,
                     "add_pk_column": True}
                 temp_dateframe = pd.DataFrame(self.request_post(
-                    url=url_str, data=post_data, auth_header=auth_header))
+                    url=url_str, data=post_data, auth_header=auth_header,
+                    parameters={'base_filter_skip': base_filter_skip}))
 
                 # Break if results are less than chunk size, so no more results
                 # are avaiable
@@ -500,7 +519,9 @@ class ABCSimpleBatchMicroservice(ABC, PumpWoodMicroServiceBase):
                             create_composite_pk: bool = False,
                             start_date: str = None,
                             end_date: str = None,
-                            time_column: str = 'time') -> pd.DataFrame:
+                            time_column: str = 'time',
+                            base_filter_skip: list[str] = None
+                            ) -> pd.DataFrame:
         """Incrementally fetch data from pivot end-point.
 
         Fetch data from pivot end-point paginating by id of chunk_size length.
@@ -549,6 +570,8 @@ class ABCSimpleBatchMicroservice(ABC, PumpWoodMicroServiceBase):
             time_column (str):
                 Column that will be considered on the partitioning of data
                 fetch.
+            base_filter_skip (list[str]):
+                Base query filters to skip on each pivot chunk request.
 
         Returns:
             Returns a dataframe with all information fetched.
@@ -560,6 +583,9 @@ class ABCSimpleBatchMicroservice(ABC, PumpWoodMicroServiceBase):
         filter_dict = {} if filter_dict is None else filter_dict
         exclude_dict = {} if exclude_dict is None else exclude_dict
         original_fields = None if fields is None else fields
+
+        base_filter_skip = self._resolve_base_filter_skip(
+            base_filter_skip)
 
         if n_parallel is None:
             n_parallel = PUMPWOOD_COMUNICATION__N_PARALLEL
@@ -604,7 +630,8 @@ class ABCSimpleBatchMicroservice(ABC, PumpWoodMicroServiceBase):
             time_column=time_column,
             show_deleted=show_deleted,
             auth_header=auth_header,
-            chunk_size=chunk_size)
+            chunk_size=chunk_size,
+            base_filter_skip=base_filter_skip)
 
         # Perform parallel calls to backend each chucked by chunk_size
         print("## Starting parallel flat list: %s" % len(pool_arguments))
@@ -641,7 +668,9 @@ class ABCSimpleBatchMicroservice(ABC, PumpWoodMicroServiceBase):
             return resp_df
 
     def get_pks_from_unique_field(self, model_class: str, field: str,
-                                  values: List[Any]) -> pd.DataFrame:
+                                  values: List[Any],
+                                  base_filter_skip: list[str] = None
+                                  ) -> pd.DataFrame:
         """Get pk using unique fields values.
 
         Use unique field values to retrieve pk of the objects. This end-point
@@ -670,6 +699,8 @@ class ABCSimpleBatchMicroservice(ABC, PumpWoodMicroServiceBase):
                 as unique field, for that use `dimension->[key]` notation.
             values:
                 List of the unique fields used to fetch primary keys.
+            base_filter_skip (list[str]):
+                Forwarded to ``list_without_pag`` lookups.
 
         Return:
             Return a dataframe in same order as values with columns:
@@ -708,7 +739,8 @@ class ABCSimpleBatchMicroservice(ABC, PumpWoodMicroServiceBase):
         if not is_dimension_tag:
             list_results = pd.DataFrame(self.list_without_pag(
                 model_class=model_class, filter_dict=filter_dict,
-                fields=["pk", field]), columns=["pk", field])
+                fields=["pk", field],
+                base_filter_skip=base_filter_skip), columns=["pk", field])
             pk_map = list_results.set_index(field)["pk"]
 
         # If is dimension tag, fetch dimension and unpack it
@@ -716,7 +748,8 @@ class ABCSimpleBatchMicroservice(ABC, PumpWoodMicroServiceBase):
             dimension_tag = field.split("->")[1]
             list_results = pd.DataFrame(self.list_without_pag(
                 model_class=model_class, filter_dict=filter_dict,
-                fields=["pk", "dimensions"]))
+                fields=["pk", "dimensions"],
+                base_filter_skip=base_filter_skip))
             pk_map = {}
             if len(list_results) != 0:
                 pk_map = list_results\

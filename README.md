@@ -56,6 +56,12 @@ pip install pumpwood-communication
 For local development, install from the repository root with Poetry or
 pip in editable mode.
 
+Run unit tests from the repository root:
+
+```bash
+PYTHONPATH=src python3 -m unittest tests.test_batch_base_filter_skip -v
+```
+
 ## Quick start
 
 The main class in the package is `PumpWoodMicroService`. It abstracts
@@ -161,6 +167,11 @@ through unchanged.
 header so ``is_superuser()`` and ``base_filter_skip`` defaults reset
 correctly.
 
+Batch helpers ``aggregate``, ``pivot``, ``pivot_by_chunks``,
+``flat_list_by_chunks``, ``get_pks_from_unique_field``, and
+``parallel_pivot`` accept the same argument and forward it on each
+request.
+
 ## Cloning the microservice client
 
 Use ``clone()`` on ``PumpWoodMicroService`` to build a second client with
@@ -215,9 +226,7 @@ correct name is not set.
 ### Chunked list and pivot
 
 - **PUMPWOOD_COMMUNICATION__LIST_CHUNK_SIZE:** Rows per ``list`` call in
-  ``list_by_chunks`` when ``chunk_size`` is omitted. Legacy typo
-  ``PUMPWOOD_COMUNICATION__LIST_CHUNK_SIZE`` is supported. Default
-  ``1000``.
+  ``list_by_chunks`` when ``chunk_size`` is omitted. Default ``1000``.
 - **PUMPWOOD_COMMUNICATION__PIVOT_CHUNK_SIZE:** Rows per ``pivot`` call
   in ``pivot_by_chunks`` when ``chunk_size`` is omitted. Legacy typo
   ``PUMPWOOD_COMUNICATION__PIVOT_CHUNK_SIZE`` is supported. Default
@@ -522,9 +531,10 @@ microservice.execute_action(
 ### Pivot
 
 Use ``fields`` to restrict columns returned by ``pivot`` and
-``parallel_pivot`` (same meaning as on ``list``). The ``variables``
-argument is deprecated; when you pass only ``fields``, the client sends
-that list in the pivot request payload.
+``parallel_pivot`` (same meaning as on ``list``). ``parallel_pivot`` also
+forwards ``limit`` and ``base_filter_skip`` to each ``pivot`` call. The
+``variables`` argument is deprecated; when you pass only ``fields``, the
+client sends that list in the pivot request payload.
 
 ```python
 microservice.pivot(
