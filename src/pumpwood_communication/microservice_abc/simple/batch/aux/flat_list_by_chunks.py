@@ -43,7 +43,8 @@ class AuxFlatListByChunks:
                                filter_dict: dict, exclude_dict: dict,
                                show_deleted: bool, auth_header: dict,
                                chunk_size: int, fields: list[str],
-                               time_column: str | None
+                               time_column: str | None,
+                               base_filter_skip: list[str] | None = None
                                ) -> list[dict]:
         """Create query partitions to parallel query information on DB.
 
@@ -75,6 +76,8 @@ class AuxFlatListByChunks:
                 Authentication headers to be used on the requests
             chunk_size (int):
                 Size of the chuck that will be used on partition paginating.
+            base_filter_skip (list[str] | None):
+                Base query filters to skip on each chunk request.
 
         Returns:
             Return a list of dictionaries with the query associated with each
@@ -88,7 +91,8 @@ class AuxFlatListByChunks:
                 'fields': copy.deepcopy(fields),
                 'show_deleted': show_deleted,
                 'auth_header': auth_header,
-                'chunk_size': chunk_size},
+                'chunk_size': chunk_size,
+                'base_filter_skip': base_filter_skip},
             ]
 
         list_arguments = []
@@ -108,7 +112,8 @@ class AuxFlatListByChunks:
                 'fields': copy.deepcopy(fields),
                 'show_deleted': show_deleted,
                 'auth_header': auth_header,
-                'chunk_size': chunk_size})
+                'chunk_size': chunk_size,
+                'base_filter_skip': base_filter_skip})
         return list_arguments
 
     @classmethod

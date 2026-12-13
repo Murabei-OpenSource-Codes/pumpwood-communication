@@ -82,8 +82,7 @@ PARALLEL_CHUNK_SIZE = int(_getenv(
 
 
 # Chuncked retrieval associated env. variables
-LIST_CHUNK_SIZE = int(_getenv(
-    "PUMPWOOD_COMMUNICATION__LIST_CHUNK_SIZE",
+LIST_CHUNK_SIZE = int(os.getenv(
     "PUMPWOOD_COMMUNICATION__LIST_CHUNK_SIZE", 1000))
 """Size of each chunk retrieved in list_by_chunks."""
 

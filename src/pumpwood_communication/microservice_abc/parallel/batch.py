@@ -20,8 +20,10 @@ class ABCParallelBatchMicroservice(ABCParallelBaseMicroservice):
                        add_pk_column: bool = False,
                        auth_header: dict = None,
                        as_dataframe: bool = False,
+                       limit: int = None,
                        n_parallel: int = None,
                        flat_results: bool = True,
+                       base_filter_skip: list[str] | list[list[str]] = None,
                        error_handler: ParallelErrorHandlerInput = None,
                        filter_errors: bool = True
                        ) -> Union[List[dict], pd.DataFrame]: # NOQA
@@ -57,12 +59,18 @@ class ABCParallelBatchMicroservice(ABCParallelBaseMicroservice):
             as_dataframe (bool):
                 If True, returns the results as a pandas DataFrame.
                 Defaults to False.
+            limit (int):
+                Maximum rows per pivot request. Forwarded to ``pivot``.
             n_parallel (int):
                 Number of parallel requests. If None, uses default.
                 Defaults to None.
             flat_results (bool):
                 If True, results will be joined into a single list or
                 DataFrame. Defaults to True.
+            base_filter_skip (list[str] | list[list[str]]):
+                Base query filters to skip per request (requires superuser).
+                A single list is replicated; pass a list of lists for per-task
+                values.
             error_handler (ParallelErrorHandlerInput):
                 Forwarded to ``parallel_call``.
             filter_errors (bool):
@@ -106,6 +114,12 @@ class ABCParallelBatchMicroservice(ABCParallelBaseMicroservice):
         list_as_dataframe = self.convert_to_list(
             argument=as_dataframe, length=len(list_args),
             force_replicate=True)
+        list_limit = self.convert_to_list(
+            argument=limit, length=len(list_args),
+            force_replicate=True)
+        list_base_filter_skip = self.convert_to_list(
+            argument=base_filter_skip, length=len(list_args),
+            force_replicate=True)
 
         column_arg = {
             'model_class': list_model_class,
@@ -116,7 +130,9 @@ class ABCParallelBatchMicroservice(ABCParallelBaseMicroservice):
             'variables': list_variables,
             'show_deleted': list_show_deleted,
             'add_pk_column': list_add_pk_column,
-            "as_dataframe": list_as_dataframe}
+            "as_dataframe": list_as_dataframe,
+            'limit': list_limit,
+            'base_filter_skip': list_base_filter_skip}
         column_arg.update(dict_list)
 
         function_args = self.transpose_args(dict_list=column_arg)
